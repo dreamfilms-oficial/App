@@ -45,6 +45,8 @@ a{color:var(--blue)}.empty{color:var(--mut);text-align:center;padding:22px 0}
 .day{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:8px 6px;min-height:92px;font-size:12px}
 .day.hoy{border-color:var(--red)}.day b{display:block;font:500 10px 'DM Mono',monospace;letter-spacing:.08em;text-transform:uppercase;color:var(--mut)}
 .day .ev{margin-top:6px;padding:5px 6px;background:#0b0b0b;border:1px solid var(--line);border-radius:8px;cursor:pointer;word-break:break-word}
+#lock[hidden]{display:none!important}
+.meta{display:flex;gap:10px;align-items:flex-start;padding:10px 0;border-bottom:1px solid var(--line)}.meta:last-child{border-bottom:0}.meta button{flex:0 0 28px;width:28px;height:28px;border-radius:50%;border:1px solid var(--line);background:#0b0b0b;color:#fff;cursor:pointer}.meta.done button{background:#2e7d32;border-color:#2e7d32}.meta.done b{color:#7bc47f}
 #lock{position:fixed;inset:0;background:var(--bg);z-index:20;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:24px;text-align:center}
 #lock input{width:170px;text-align:center;font-size:28px;letter-spacing:.5em}
 @media(max-width:560px){.week{grid-template-columns:1fr}.day{min-height:0}}
@@ -78,7 +80,7 @@ const ESTADOS=['Oportunidad','Presupuesto enviado','Aceptado','En curso','Entreg
 const TIPOS=['Negocio','Boda','Teatro','Evento','Edición','Fotografía','Cine','Otro'];
 const normName=s=>String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim().replace(/\s+/g,' ');
 const num=n=>{const v=Number(String(n==null?'':n).replace(',','.'));return isFinite(v)?v:0};
-function emptyV2(){return{version:2,clientes:[],proy:[],agenda:[],pagos:[],gastos:[],meta:{lastExport:'',pinHash:'',migratedFrom:'',lastNotif:''}}}
+function emptyV2(){return{version:2,clientes:[],proy:[],agenda:[],pagos:[],gastos:[],meta:{lastExport:'',pinHash:'',migratedFrom:'',lastNotif:'',metas:{},metasSemana:{semana:'',done:{}}}}}
 function migrateV1(v1){
  const src=v1&&typeof v1==='object'?v1:{},out=emptyV2();out.meta.migratedFrom='df_v1';
  const byNorm=new Map();let seq=0;
@@ -272,6 +274,24 @@ function exportAviso(){
  return`<div class="card flat warn"><div class="row"><h3>Copia de seguridad</h3><span class="pill r">${last?'Hace +7 días':'Sin copia'}</span></div>
  <p>${last?'Tu última copia exportada fue el '+fd(last)+'.':'Todavía no has exportado una copia.'} Tus datos viven en este móvil: exporta el archivo y guárdalo en tu Drive.</p>
  <div class="acts"><button class="btn s" data-act="export">Exportar copia ahora</button></div></div>`;}
+
+function metasBuscamina(tot){
+ const hitos=[500,1000,2000,3000,4000,5000];
+ const lunes=addDays(today,-((new Date(today+'T00:00').getDay()+6)%7));
+ if(!S.meta.metas)S.meta.metas={};
+ if(!S.meta.metasSemana||S.meta.metasSemana.semana!==lunes)S.meta.metasSemana={semana:lunes,done:(S.meta.metasSemana&&S.meta.metasSemana.semana===lunes)?S.meta.metasSemana.done:{}};
+ const sem=[['cualificados','25–40 negocios cualificados'],['contactos','20–30 contactos personalizados'],['visitas','5–10 visitas'],['aliados','3–5 aliados'],['publicaciones','2–3 publicaciones propias'],['seguimientos','Seguimientos (máx. 2 por contacto)']];
+ const fases=[['base','Días 1–15 · Base','Google Business, lista de 100 cualificados, ofertas y plantillas'],['oleada','Días 16–45 · Primera oleada','20–30 contactos/semana, visitas y 15 aliados · meta 5–10 reuniones y 1–3 clientes'],['convertir','Días 46–75 · Convertir','Sector que convierte, reseña y recomendación en cada entrega, continuidad mensual'],['recurrencia','Días 76–90 · Recurrencia','Renovaciones, empresas medianas y alianzas formales']];
+ const fila=(id,titulo,desc,done,auto)=>`<div class="meta ${done?'done':''}"><button type="button" ${auto?'disabled':`data-act="meta" data-meta="${id}"`} aria-label="${esc(titulo)}">${done?'✓':''}</button><div><b>${esc(titulo)}</b>${desc?`<p>${esc(desc)}</p>`:''}</div></div>`;
+ return `<h3 class="sec">Metas Buscamina</h3>
+ <div class="card flat"><div class="lbl">Hitos de cobro</div>
+ ${hitos.map(h=>fila('h'+h,eur(h)+' cobrados',tot>=h?'Conseguido':'Te faltan '+eur(h-tot),tot>=h,true)).join('')}</div>
+ <div class="card flat"><div class="lbl">Esta semana · desde ${esc(fd(lunes))}</div>
+ ${sem.map(x=>fila('sem:'+x[0],x[1],'',!!S.meta.metasSemana.done[x[0]])).join('')}</div>
+ <div class="card flat"><div class="lbl">Plan 90 días</div>
+ ${fases.map(x=>fila('fase:'+x[0],x[1],x[2],!!S.meta.metas[x[0]])).join('')}
+ <p>Camino equilibrado: 2 packs de 500 € × 3 meses + 2 vídeos de 600 € + sesión de 400 € + edición de 400 € = 5.000 € cobrados.</p></div>`;
+}
 const R={
 hoy(){
  const mes=today.slice(0,7),rm=resumenMes(S,mes),tot=cobradoTotal(),pct=Math.min(100,Math.round(tot/META*100));
@@ -291,6 +311,7 @@ hoy(){
  <div class="card flat"><div class="row"><h3>Buscamina · meta ${eur(META)}</h3><span class="pill r">${pct}%</span></div>
  <div class="bar"><i style="width:${pct}%"></i></div>
  <p>Cobrado en total ${eur(tot)} · te faltan ${eur(Math.max(0,META-tot))}</p></div>
+ ${metasBuscamina(tot)}
  <div class="grid">
  <div class="stat grn"><span class="lbl">Cobrado este mes</span><b>${eur(rm.cobrado)}</b></div>
  <div class="stat red"><span class="lbl">Pendiente de cobro</span><b>${eur(pendienteTotal())}</b></div>
@@ -480,7 +501,7 @@ document.addEventListener('click',e=>{
  if(t.dataset.addcita){const p=proyById(t.dataset.addcita);form('agenda',null,{proyectoId:p.id,clienteId:p.clienteId,titulo:p.nombre,tipo:'Rodaje'});return}
  if(t.dataset.addproy){form('proy',null,{clienteId:t.dataset.addproy,estado:'Oportunidad'});return}
  if(t.dataset.act){const a=t.dataset.act;
-  if(a==='export')doExport();else if(a==='csv')doCSV();else if(a==='pin')pinFlow();else if(a==='notif')notifFlow();
+  if(a==='meta'){const id=t.dataset.meta;if(id.startsWith('sem:')){const k=id.slice(4);S.meta.metasSemana.done[k]=!S.meta.metasSemana.done[k]}else{const k=id.slice(5);S.meta.metas[k]=!S.meta.metas[k]}save();render()}else if(a==='export')doExport();else if(a==='csv')doCSV();else if(a==='pin')pinFlow();else if(a==='notif')notifFlow();
   else if(a==='add-gasto')form('gastos');
   else if(a==='ag-lista'){agendaView='lista';render()}
   else if(a==='ag-semana'){agendaView='semana';render()}
@@ -504,8 +525,9 @@ if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js').catch((
 render();checkNotif(false);
 if(S.meta.pinHash&&sessionStorage.getItem('df_unlocked')!=='1'){
  $('#lock').hidden=false;setTimeout(()=>$('#pin').focus(),50);
- const tryUnlock=()=>{if(pinHash($('#pin').value)===S.meta.pinHash){sessionStorage.setItem('df_unlocked','1');$('#lock').hidden=true}
+ const tryUnlock=()=>{if(!/^\d{4}$/.test($('#pin').value)){$('#pinerr').textContent='Escribe tus 4 dígitos';return}if(pinHash($('#pin').value)===S.meta.pinHash){sessionStorage.setItem('df_unlocked','1');$('#lock').hidden=true}
   else{$('#pinerr').textContent='PIN incorrecto';$('#pin').value=''}};
  $('#unlock').onclick=tryUnlock;
- $('#pin').addEventListener('keydown',e=>{if(e.key==='Enter')tryUnlock()});}
+ $('#pin').addEventListener('keydown',e=>{if(e.key==='Enter')tryUnlock()});
+ $('#pin').addEventListener('input',e=>{$('#pinerr').textContent='';if(e.target.value.length===4)tryUnlock()});}
 </script></body></html>
